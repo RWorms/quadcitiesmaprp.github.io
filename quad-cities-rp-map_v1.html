@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quad Cities — Field Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --bg:#0a0e14;
+    --panel:#131820;
+    --panel-2:#1a2029;
+    --border:#2a3340;
+    --border-soft:#1f2630;
+    --text:#e8e6e0;
+    --text-dim:#8a93a0;
+    --accent:#d4a857;
+    --accent-2:#e8b962;
+    --accent-dim:#8b6f3a;
+    --danger:#c8553d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:'Manrope',system-ui,sans-serif;background:var(--bg);color:var(--text);overflow:hidden;font-size:14px}
+
+  .app{display:grid;grid-template-columns:1fr 380px;height:100vh}
+  #map{height:100%;background:#0a0e14;position:relative}
+  .leaflet-container{background:#0a0e14!important;font-family:'Manrope',sans-serif!important}
+
+  .leaflet-interactive{outline:none!important;transition:filter .15s}
+  .leaflet-interactive:focus{outline:none!important}
+
+  /* RIGHT SIDEBAR */
+  .sidebar{background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+  .header{padding:22px 22px 16px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,#171d27,#131820)}
+  .title{font-family:'DM Serif Display',serif;font-size:24px;letter-spacing:.3px;line-height:1}
+  .subtitle{font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:2.5px;color:var(--accent);margin-top:6px}
+  .stamp{display:inline-block;border:1px solid var(--accent-dim);color:var(--accent-dim);padding:2px 6px;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;margin-top:8px;transform:rotate(-1deg)}
+
+  .toolbar{padding:12px 18px;border-bottom:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap}
+  .btn{background:var(--panel-2);border:1px solid var(--border);color:var(--text);padding:7px 11px;font-family:'JetBrains Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:1.2px;cursor:pointer;transition:all .15s;border-radius:0}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#1a1408;border-color:var(--accent);font-weight:700}
+  .btn.primary:hover{background:var(--accent-2);color:#1a1408}
+  .btn.danger:hover{border-color:var(--danger);color:var(--danger)}
+
+  /* RANK toggle */
+  .rank-toggle{padding:10px 18px 0;display:flex;gap:0;border-bottom:1px solid var(--border-soft)}
+  .rank-toggle button{flex:1;background:transparent;border:none;border-bottom:2px solid transparent;color:var(--text-dim);padding:7px 4px;font-family:'JetBrains Mono',monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:1px;cursor:pointer;transition:all .12s}
+  .rank-toggle button:hover{color:var(--text)}
+  .rank-toggle button.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+  .content{flex:1;overflow-y:auto;padding:14px 18px}
+  .content::-webkit-scrollbar{width:6px}
+  .content::-webkit-scrollbar-track{background:transparent}
+  .content::-webkit-scrollbar-thumb{background:var(--border)}
+
+  .empty{text-align:center;padding:40px 20px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.9}
+  .empty b{color:var(--accent)}
+
+  .section-label{font-family:'JetBrains Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:2px;color:var(--text-dim);margin:4px 0 8px;display:flex;justify-content:space-between;align-items:center}
+  .section-label .count{color:var(--accent)}
+
+  .area-list{display:flex;flex-direction:column;gap:6px;margin-bottom:18px}
+  .area-item{background:var(--panel-2);border:1px solid var(--border-soft);border-left:3px solid var(--border);padding:10px 12px;cursor:pointer;transition:all .12s;position:relative;display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
+  .area-item:hover{border-color:var(--border);border-left-color:var(--accent);background:#1d242e}
+  .area-item.selected{background:#1f2630;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-dim)}
+  .area-item.unassigned{opacity:.7}
+  .area-rank{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--accent);font-weight:500;letter-spacing:1px;min-width:28px;text-align:right}
+  .area-rank.unranked{display:none}
+  .area-main{min-width:0}
+  .area-name{font-weight:600;font-size:13px;margin-bottom:2px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .area-meta{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+  .area-meta .gang-chip{display:inline-flex;align-items:center;gap:3px}
+  .area-meta .gang-dot{display:inline-block;width:7px;height:7px}
+  .area-meta .gang-name{color:var(--accent)}
+  .area-meta .gang-pct{color:var(--text-dim);font-size:9px;margin-left:2px}
+  .area-bar{height:3px;background:var(--border-soft);margin-top:4px;position:relative;overflow:hidden}
+  .area-bar-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg, var(--accent-dim), var(--accent));transition:width .25s}
+  .area-value{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text-dim);margin-top:3px;display:flex;justify-content:space-between}
+  .area-value .v{color:var(--accent-2)}
+
+  /* EDITOR (right sidebar bottom) */
+  .editor{padding:16px 18px 18px;border-top:1px solid var(--accent-dim);background:linear-gradient(180deg,#1a2029,#171d27);max-height:65vh;overflow-y:auto}
+  .editor h3{font-family:'DM Serif Display',serif;font-size:18px;margin-bottom:2px;color:var(--accent-2)}
+  .editor .editor-sub{font-family:'JetBrains Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:2px;color:var(--text-dim);margin-bottom:14px}
+  label{display:block;font-family:'JetBrains Mono',monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-dim);margin:12px 0 4px}
+  input[type=text],input[type=number],textarea{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 10px;font-family:'Manrope',sans-serif;font-size:13px;border-radius:0;transition:border-color .15s}
+  input[type=text]:focus,input[type=number]:focus,textarea:focus{outline:none;border-color:var(--accent)}
+  textarea{min-height:60px;resize:vertical;line-height:1.5}
+  input[type=number]{-moz-appearance:textfield}
+  input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+  .factions-list{display:flex;flex-direction:column;gap:4px}
+  .faction-row{display:flex;gap:6px;align-items:center}
+  .gang-ref-btn{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);padding:6px 10px;cursor:pointer;transition:border-color .12s}
+  .gang-ref-btn:hover{border-color:var(--accent)}
+  .gang-ref-btn .gang-ref-color{flex-shrink:0;width:16px;height:16px;border:1px solid rgba(255,255,255,.15)}
+  .gang-ref-btn .gang-ref-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--text);text-align:left}
+  .gang-ref-btn .gang-ref-placeholder{color:var(--text-dim);font-style:italic;font-size:12px}
+  .pct-wrap{flex-shrink:0;display:flex;align-items:center;background:var(--bg);border:1px solid var(--border)}
+  .pct-wrap input{width:50px;border:none;padding:6px 4px 6px 8px;text-align:right;background:transparent}
+  .pct-wrap .pct-sign{padding:0 8px 0 2px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:11px}
+  .faction-remove-btn{flex-shrink:0;width:26px;height:26px;background:transparent;border:1px solid var(--border-soft);color:var(--text-dim);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;padding:0;border-radius:0}
+  .faction-remove-btn:hover{border-color:var(--danger);color:var(--danger)}
+  .btn-mini{background:transparent;border:1px dashed var(--border);color:var(--text-dim);padding:6px 10px;font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;cursor:pointer;margin-top:6px;width:100%;border-radius:0;transition:all .15s}
+  .btn-mini:hover:not(:disabled){border-color:var(--accent);border-style:solid;color:var(--accent)}
+  .btn-mini:disabled{opacity:.4;cursor:not-allowed}
+
+  .coverage-hint{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;margin-top:8px;display:flex;justify-content:space-between;align-items:center}
+  .coverage-hint .sum{color:var(--accent)}
+  .coverage-hint .sum.over{color:var(--danger)}
+
+  .demo-block{background:var(--bg);border:1px solid var(--border);padding:10px 12px;margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.7}
+  .demo-row{display:flex;justify-content:space-between;gap:10px}
+  .demo-row .k{color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;font-size:9.5px}
+  .demo-row .v{color:var(--accent-2);font-weight:500}
+  .demo-block .missing{color:var(--text-dim);font-style:italic}
+
+  .rankings-block{background:var(--bg);border:1px solid var(--border);padding:10px 12px;margin-top:6px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.7}
+  .rank-row{display:flex;justify-content:space-between;gap:10px}
+  .rank-row .k{color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;font-size:9.5px}
+  .rank-row .v{color:var(--accent-2);font-weight:500}
+  .rank-row .v .num{color:var(--accent);margin-right:6px}
+  .rank-row .v .ctx{color:var(--text-dim);font-weight:400;font-size:10px;margin-left:6px}
+
+  .editor-actions{display:flex;gap:6px;margin-top:18px;flex-wrap:wrap}
+  .editor-actions .btn{flex:1;min-width:80px}
+
+  /* GANG PICKER POPOVER */
+  .gang-picker{position:absolute;background:var(--panel);border:1px solid var(--accent);display:none;z-index:2500;box-shadow:0 4px 16px rgba(0,0,0,.6);min-width:220px;max-height:320px;overflow-y:auto}
+  .gang-picker.show{display:block}
+  .gang-picker-item{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border-soft)}
+  .gang-picker-item:last-child{border-bottom:none}
+  .gang-picker-item:hover{background:var(--panel-2)}
+  .gang-picker-item .swatch{width:14px;height:14px;flex-shrink:0;border:1px solid rgba(255,255,255,.15)}
+  .gang-picker-item .name{flex:1;font-size:13px}
+  .gang-picker-empty{padding:16px;text-align:center;color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:1.3px}
+
+  /* LEFT SIDEBAR (GANGS) */
+  .gangs-panel{position:fixed;top:0;left:0;bottom:0;width:320px;background:var(--panel);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .25s ease;z-index:1500;display:flex;flex-direction:column;box-shadow:8px 0 24px rgba(0,0,0,.4)}
+  .gangs-panel.open{transform:translateX(0)}
+  .gangs-panel .ghead{padding:18px 18px 12px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,#171d27,#131820);display:flex;justify-content:space-between;align-items:center}
+  .gangs-panel .ghead h2{font-family:'DM Serif Display',serif;font-size:20px;color:var(--accent-2)}
+  .gangs-panel .ghead .gheadsub{font-family:'JetBrains Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:2px;color:var(--text-dim);margin-top:2px}
+  .gangs-panel .close-btn{background:transparent;border:1px solid var(--border);color:var(--text-dim);width:28px;height:28px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;padding:0}
+  .gangs-panel .close-btn:hover{border-color:var(--danger);color:var(--danger)}
+  .gangs-panel .gbody{flex:1;overflow-y:auto;padding:14px 18px}
+  .gangs-panel .gtools{padding:10px 18px;border-bottom:1px solid var(--border-soft);display:flex;gap:6px}
+  .gangs-panel .gtools .btn{flex:1}
+
+  .gangs-list{display:flex;flex-direction:column;gap:8px}
+  .gang-card{background:var(--panel-2);border:1px solid var(--border-soft);border-left:4px solid;padding:10px 12px;transition:all .12s;cursor:default}
+  .gang-card:hover{background:#1d242e;border-color:var(--border)}
+  .gang-card-head{display:flex;gap:8px;align-items:center}
+  .gang-card-color{flex-shrink:0;width:32px;height:32px;border:1px solid rgba(255,255,255,.15);position:relative;cursor:pointer;overflow:hidden}
+  .gang-card-color input[type=color]{position:absolute;inset:-4px;width:calc(100% + 8px);height:calc(100% + 8px);border:none;padding:0;cursor:pointer;opacity:0}
+  .gang-card-name{flex:1;min-width:0;background:transparent;border:none;padding:4px 6px;color:var(--text);font-family:'Manrope',sans-serif;font-size:14px;font-weight:600}
+  .gang-card-name:focus{outline:none;background:var(--bg);border:1px solid var(--accent)}
+  .gang-card-delete{flex-shrink:0;width:24px;height:24px;background:transparent;border:1px solid var(--border-soft);color:var(--text-dim);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+  .gang-card-delete:hover{border-color:var(--danger);color:var(--danger)}
+  .gang-card-meta{display:flex;gap:12px;margin-top:8px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px}
+  .gang-card-meta .count{color:var(--accent-2)}
+  .gang-card-hex{margin-top:6px;display:flex;align-items:center;gap:6px}
+  .gang-card-hex input{flex:1;background:var(--bg);border:1px solid var(--border);padding:4px 8px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:11px;text-transform:uppercase}
+  .gang-card-hex input:focus{outline:none;border-color:var(--accent);color:var(--accent-2)}
+  .gang-card.invalid{border-color:var(--danger)}
+  .gang-card.hidden-gang{opacity:.55}
+  .gang-visibility{flex-shrink:0;width:18px;height:18px;cursor:pointer;accent-color:var(--accent)}
+
+  /* global view options (inside gangs panel, below toolbar) */
+  .view-options{padding:10px 18px;border-bottom:1px solid var(--border-soft);display:flex;flex-direction:column;gap:8px;background:var(--panel-2)}
+  .view-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .view-row .label{font-family:'JetBrains Mono',monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:1.3px;color:var(--text-dim)}
+  .view-row label{margin:0}
+  .angle-toggle{display:flex;gap:0;border:1px solid var(--border)}
+  .angle-toggle button{background:transparent;border:none;border-right:1px solid var(--border);color:var(--text-dim);padding:4px 10px;font-family:'JetBrains Mono',monospace;font-size:10px;cursor:pointer;transition:all .12s;line-height:1}
+  .angle-toggle button:last-child{border-right:none}
+  .angle-toggle button:hover{color:var(--accent)}
+  .angle-toggle button.active{color:var(--accent);background:rgba(212,168,87,.12)}
+  .unclaimed-check{display:flex;align-items:center;gap:6px;cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--text)}
+  .unclaimed-check input{accent-color:var(--accent)}
+
+  /* TOP-LEFT FLOATING BUTTONS */
+  .panel-toggle{position:absolute;top:14px;left:14px;z-index:1000;background:rgba(19,24,32,.92);border:1px solid var(--border);color:var(--text);padding:8px 14px;font-family:'JetBrains Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:1.5px;cursor:pointer;backdrop-filter:blur(6px);transition:all .15s;display:flex;align-items:center;gap:8px}
+  .panel-toggle:hover{border-color:var(--accent);color:var(--accent)}
+  .panel-toggle .ct{color:var(--accent);font-weight:500}
+
+  .status{position:absolute;bottom:14px;left:14px;background:rgba(19,24,32,.92);border:1px solid var(--border);padding:8px 14px;font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-dim);z-index:1000;backdrop-filter:blur(6px);max-width:60%}
+  .status .pulse{display:inline-block;width:6px;height:6px;background:var(--accent);border-radius:50%;margin-right:6px;animation:pulse 1.5s infinite;vertical-align:1px}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+  .loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--accent);padding:18px 28px;font-family:'JetBrains Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:2px;color:var(--accent);z-index:2000;display:none;align-items:center;gap:12px;box-shadow:0 8px 32px rgba(0,0,0,.6)}
+  .loading.show{display:flex}
+  .spinner{width:12px;height:12px;border:2px solid var(--accent-dim);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .basemap-toggle{position:absolute;top:14px;right:14px;background:rgba(19,24,32,.92);border:1px solid var(--border);z-index:1000;backdrop-filter:blur(6px);display:flex;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+  .basemap-toggle button{background:transparent;border:none;border-right:1px solid var(--border);color:var(--text-dim);padding:8px 14px;font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;cursor:pointer;transition:all .12s}
+  .basemap-toggle button:last-child{border-right:none}
+  .basemap-toggle button:hover{color:var(--accent);background:rgba(212,168,87,.06)}
+  .basemap-toggle button.active{color:var(--accent);background:rgba(212,168,87,.12);font-weight:500}
+
+  /* leaflet overrides */
+  .leaflet-control-zoom{margin-top:60px!important}
+  .leaflet-control-zoom a{background:var(--panel)!important;color:var(--text)!important;border-color:var(--border)!important;font-weight:400!important}
+  .leaflet-control-zoom a:hover{background:var(--panel-2)!important;color:var(--accent)!important}
+  .leaflet-control-attribution{background:rgba(19,24,32,.85)!important;color:var(--text-dim)!important;font-size:9px!important}
+  .leaflet-control-attribution a{color:var(--accent-dim)!important}
+  .leaflet-bar{border:1px solid var(--border)!important;box-shadow:none!important}
+
+  .area-tooltip{background:var(--panel)!important;border:1px solid var(--accent)!important;color:var(--text)!important;font-family:'JetBrains Mono',monospace!important;font-size:11px!important;padding:6px 10px!important;box-shadow:0 4px 12px rgba(0,0,0,.5)!important;border-radius:0!important;letter-spacing:.5px}
+  .area-tooltip:before{display:none!important}
+  .area-tooltip .tt-name{color:var(--accent);font-weight:500;text-transform:uppercase;letter-spacing:1.5px;font-size:10px}
+  .area-tooltip .tt-factions{color:var(--text);font-size:11px;margin-top:2px}
+  .area-tooltip .tt-factions .f-dot{display:inline-block;width:7px;height:7px;margin-right:3px;vertical-align:-1px}
+  .area-tooltip .tt-demo{color:var(--accent-2);font-size:10px;margin-top:3px}
+  .area-tooltip .tt-hint{color:var(--text-dim);font-size:9px;margin-top:3px;letter-spacing:1px}
+
+  @media (max-width:900px){
+    .app{grid-template-columns:1fr;grid-template-rows:1fr auto}
+    .sidebar{max-height:55vh;border-left:none;border-top:1px solid var(--border)}
+    .gangs-panel{width:85vw}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="map">
+    <button class="panel-toggle" id="gangsToggle">👥 Gangs <span class="ct" id="gangsToggleCount">(0)</span></button>
+    <div class="basemap-toggle">
+      <button data-base="dark" class="active">Dark</button>
+      <button data-base="streets">Streets</button>
+      <button data-base="sat">Satellite</button>
+    </div>
+    <div class="status" id="status"><span class="pulse"></span>Ready.</div>
+    <div class="loading" id="loading"><div class="spinner"></div><span id="loadingText">Fetching census data...</span></div>
+  </div>
+  <aside class="sidebar">
+    <div class="header">
+      <div class="title">Quad Cities</div>
+      <div class="subtitle">// Field Operations Map</div>
+      <span class="stamp">CONFIDENTIAL</span>
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="exportBtn">Export JSON</button>
+      <button class="btn danger" id="clearBtn">Clear All</button>
+    </div>
+    <div class="rank-toggle">
+      <button data-rank="none" class="active">Unranked</button>
+      <button data-rank="hh">Households</button>
+      <button data-rank="inc">Income</button>
+      <button data-rank="econ">Money Flow</button>
+    </div>
+    <div class="content" id="content"></div>
+    <div class="editor" id="editor" style="display:none">
+      <h3 id="ed-title">Edit Area</h3>
+      <div class="editor-sub" id="ed-sub">// dossier</div>
+      <label>Name</label>
+      <input type="text" id="ed-name" placeholder="e.g. The Riverfront Docks">
+      <label>Factions &amp; percentages controlled</label>
+      <div class="factions-list" id="ed-factions"></div>
+      <button class="btn-mini" id="ed-add-faction">+ Assign gang to this territory</button>
+      <div class="coverage-hint" id="ed-coverage"></div>
+      <label>Notes</label>
+      <textarea id="ed-notes" placeholder="Characters, plot hooks, anything to remember..."></textarea>
+      <label>Demographics (2018–2022 ACS)</label>
+      <div class="demo-block" id="ed-demo"></div>
+      <label>Rankings</label>
+      <div class="rankings-block" id="ed-rankings"></div>
+      <div class="editor-actions">
+        <button class="btn primary" id="ed-save">Save</button>
+        <button class="btn danger" id="ed-delete">Delete</button>
+        <button class="btn" id="ed-close">Close</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- LEFT SLIDE-IN: GANGS PANEL -->
+<aside class="gangs-panel" id="gangsPanel">
+  <div class="ghead">
+    <div>
+      <h2>Gangs</h2>
+      <div class="gheadsub">// registry</div>
+    </div>
+    <button class="close-btn" id="gangsCloseBtn">×</button>
+  </div>
+  <div class="gtools">
+    <button class="btn primary" id="newGangBtn">+ New Gang</button>
+  </div>
+  <div class="view-options">
+    <div class="view-row">
+      <span class="label">Fill pattern</span>
+      <div class="angle-toggle" id="angleToggle">
+        <button data-angle="45" title="Diagonal stripes">╱</button>
+        <button data-angle="0"  title="Horizontal stripes">═</button>
+        <button data-angle="90" title="Vertical stripes">║</button>
+      </div>
+    </div>
+    <div class="view-row">
+      <label class="unclaimed-check">
+        <input type="checkbox" id="showUnclaimedCheck" checked>
+        <span>Show unclaimed territory</span>
+      </label>
+    </div>
+  </div>
+  <div class="gbody" id="gangsList"></div>
+</aside>
+
+<!-- GANG PICKER POPOVER (for assigning a gang to a faction row) -->
+<div class="gang-picker" id="gangPicker"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Default palette used only when seeding a new gang via "+ New Gang"
+const DEFAULT_COLORS = ['#d4a857','#c8553d','#588b8b','#8b3a62','#6b8e23','#4682b4','#9c7c38','#a0522d','#7a8b99','#b8860b','#bb5a9a','#4ea374'];
+const QC_CENTER = [41.5236, -90.5400];
+const QC_BBOX = { west:-90.78, south:41.42, east:-90.30, north:41.65 };
+
+const rect = (x1,y1,x2,y2) => [[x1,y1],[x2,y1],[x2,y2],[x1,y2],[x1,y1]];
+const FALLBACK_GRID = (() => {
+  const out = [];
+  const {west,south,east,north} = QC_BBOX;
+  const cols=8, rows=5;
+  const dx=(east-west)/cols, dy=(north-south)/rows;
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+    const x1=west+c*dx, y1=south+r*dy, x2=x1+dx, y2=y1+dy;
+    out.push({ id:`fallback-${r}-${c}`, name:`Grid ${String.fromCharCode(65+c)}${r+1}`, coords: rect(x1,y1,x2,y2) });
+  }
+  return out;
+})();
+
+// === MAP ===
+const map = L.map('map', { zoomControl:true, attributionControl:true }).setView(QC_CENTER, 12);
+const darkBase = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://openstreetmap.org">OSM</a> © <a href="https://carto.com/">CARTO</a>', subdomains:'abcd', maxZoom:19
+});
+const streetsBase = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://openstreetmap.org">OSM</a> © <a href="https://carto.com/">CARTO</a>', subdomains:'abcd', maxZoom:19
+});
+const satImagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution:'Tiles © Esri', maxZoom:19 });
+const satLabels  = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { attribution:'', maxZoom:19, opacity:0.85 });
+const satelliteBase = L.layerGroup([satImagery, satLabels]);
+darkBase.addTo(map);
+const BASES = { dark:darkBase, streets:streetsBase, sat:satelliteBase };
+let currentBase = darkBase;
+document.querySelectorAll('.basemap-toggle button').forEach(btn => {
+  btn.onclick = () => {
+    const next = BASES[btn.dataset.base];
+    if(!next || next === currentBase) return;
+    map.removeLayer(currentBase); next.addTo(map); currentBase = next;
+    document.querySelectorAll('.basemap-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  };
+});
+
+// === STATE ===
+// Schema v6:
+//   gangs: { [gangId]: { id, name, color } }
+//   areas: { [areaId]: { name, notes, geometry, households, medianIncome,
+//                        factions: [{ gangId, percentage }] } }
+let gangs = {};
+let areas = {};
+let layers = {};
+let selectedId = null;
+let rankMode = 'none'; // 'none' | 'hh' | 'inc' | 'econ'
+let gangVisible = {};  // { [gangId]: false } — absent/true = visible
+let showUnclaimed = true;
+let fillAngle = 45;    // 45 = diagonal, 0 = horizontal, 90 = vertical
+const $ = id => document.getElementById(id);
+const setStatus = t => { $('status').innerHTML = '<span class="pulse"></span>' + t; };
+
+// === STORAGE ===
+async function loadState(){
+  try{
+    const r = await window.storage.get('qc-map-v6');
+    if(r && r.value){
+      const d = JSON.parse(r.value);
+      gangs = d.gangs || {};
+      areas = d.areas || {};
+      gangVisible = d.gangVisible || {};
+      showUnclaimed = d.showUnclaimed !== false;
+      fillAngle = (d.fillAngle != null) ? d.fillAngle : 45;
+      return 'v6';
+    }
+  }catch(e){}
+  return 'fresh';
+}
+async function saveState(){
+  try{ await window.storage.set('qc-map-v6', JSON.stringify({ gangs, areas, gangVisible, showUnclaimed, fillAngle })); }
+  catch(e){ console.error('save failed', e); setStatus('Save failed.'); }
+}
+
+// === SVG PATTERN CACHE (percentage-weighted stripes) ===
+function getDefs(){
+  const svg = map.getPanes().overlayPane.querySelector('svg');
+  if(!svg) return null;
+  let defs = svg.querySelector('defs');
+  if(!defs){
+    defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+    svg.insertBefore(defs, svg.firstChild);
+  }
+  return defs;
+}
+// stripes: array of { color, widthPct (0-100) }
+// Total of widthPct should ideally be ≤100; if <100, the rest appears as a faint gray "unclaimed" stripe.
+function ensureWeightedPattern(stripes){
+  const keySafe = s => String(s).replace(/[^a-zA-Z0-9]/g,'');
+  const id = 'pat-a' + fillAngle + '-' + stripes.map(s => keySafe(s.color) + 'x' + Math.round(s.widthPct*10) + (s.opacity != null ? 'o' + Math.round(s.opacity*100) : '')).join('-');
+  if(document.getElementById(id)) return id;
+  const defs = getDefs();
+  if(!defs) return null;
+  const totalW = 80; // pattern tile width in px
+  const NS = 'http://www.w3.org/2000/svg';
+  const pat = document.createElementNS(NS,'pattern');
+  pat.setAttribute('id', id);
+  pat.setAttribute('patternUnits','userSpaceOnUse');
+  pat.setAttribute('width', String(totalW));
+  pat.setAttribute('height','10');
+  if(fillAngle) pat.setAttribute('patternTransform', `rotate(${fillAngle})`);
+
+  let x = 0;
+  for(const s of stripes){
+    const w = (s.widthPct/100) * totalW;
+    if(w > 0 && s.color && s.color !== 'transparent'){
+      const r = document.createElementNS(NS,'rect');
+      r.setAttribute('x', String(x));
+      r.setAttribute('y','0');
+      r.setAttribute('width', String(w));
+      r.setAttribute('height','10');
+      r.setAttribute('fill', s.color);
+      if(s.opacity != null) r.setAttribute('fill-opacity', String(s.opacity));
+      pat.appendChild(r);
+    }
+    x += w;
+  }
+  defs.appendChild(pat);
+  return id;
+}
+
+// === STYLING ===
+function stripesForArea(a){
+  const stripes = [];
+  let hiddenPct = 0;
+  for(const f of (a.factions || [])){
+    const g = gangs[f.gangId];
+    if(!g) continue;
+    const pct = Math.max(0, Math.min(100, Number(f.percentage) || 0));
+    if(pct <= 0) continue;
+    if(gangVisible[f.gangId] === false){
+      hiddenPct += pct;
+    } else {
+      stripes.push({ color: g.color, widthPct: pct });
+    }
+  }
+  const shownTotal = stripes.reduce((s,x) => s + x.widthPct, 0);
+  if(shownTotal > 100){
+    const scale = 100/shownTotal;
+    stripes.forEach(s => s.widthPct *= scale);
+  } else {
+    // hidden gang portion → transparent gap
+    if(hiddenPct > 0){
+      stripes.push({ color: 'transparent', widthPct: Math.min(hiddenPct, 100 - shownTotal) });
+    }
+    const remaining = Math.max(0, 100 - shownTotal - hiddenPct);
+    if(remaining > 0){
+      if(showUnclaimed){
+        stripes.push({ color: '#7a8493', widthPct: remaining, opacity: 0.15 });
+      } else {
+        stripes.push({ color: 'transparent', widthPct: remaining });
+      }
+    }
+  }
+  return { stripes, claimedPct: shownTotal, hasFactions: (a.factions || []).length > 0 };
+}
+
+function applyStyle(id, hover){
+  const a = areas[id], layer = layers[id];
+  if(!a || !layer) return;
+  const selected = (selectedId === id);
+  const { stripes, claimedPct, hasFactions } = stripesForArea(a);
+
+  // Is the rendering going to be entirely transparent?
+  const anyVisible = stripes.some(s => s.color && s.color !== 'transparent');
+  const isFullyEmpty = !anyVisible;
+
+  layer.eachLayer(l => {
+    const p = l._path; if(!p) return;
+    if(isFullyEmpty){
+      // Either area has no factions and showUnclaimed is off,
+      // or all assigned gangs are hidden and remainder is also hidden
+      p.setAttribute('fill', 'none');
+      p.setAttribute('fill-opacity', '0');
+      p.setAttribute('stroke', '#7a8493');
+      p.setAttribute('stroke-opacity', hover || selected ? '0.6' : '0.18');
+      p.setAttribute('stroke-width', hover || selected ? '1.8' : '0.8');
+      p.setAttribute('stroke-dasharray', '3,5');
+    } else if(!hasFactions || claimedPct === 0){
+      // classic unclaimed gray (via pattern with only the gray stripe)
+      const pid = ensureWeightedPattern(stripes);
+      if(pid) p.setAttribute('fill', `url(#${pid})`);
+      p.setAttribute('fill-opacity', hover ? '0.45' : (selected ? '0.35' : '0.22'));
+      p.setAttribute('stroke', '#7a8493');
+      p.setAttribute('stroke-opacity', hover || selected ? '0.9' : '0.4');
+      p.setAttribute('stroke-width', hover || selected ? '2' : '1');
+      p.setAttribute('stroke-dasharray', hover || selected ? '' : '4,5');
+    } else {
+      const pid = ensureWeightedPattern(stripes);
+      if(pid) p.setAttribute('fill', `url(#${pid})`);
+      p.setAttribute('fill-opacity', hover ? '0.6' : (selected ? '0.5' : '0.38'));
+      const primary = stripes.find(s => s.color && s.color !== '#7a8493' && s.color !== 'transparent');
+      p.setAttribute('stroke', primary ? primary.color : '#7a8493');
+      p.setAttribute('stroke-opacity','1');
+      p.setAttribute('stroke-width', hover || selected ? '3' : '2');
+      p.setAttribute('stroke-dasharray','');
+    }
+  });
+}
+
+// === RENDER (MAP) ===
+function renderArea(id){
+  if(layers[id]){ map.removeLayer(layers[id]); delete layers[id]; }
+  const a = areas[id]; if(!a || !a.geometry) return;
+  const layer = L.geoJSON(a.geometry);
+  layer.on('mouseover', () => applyStyle(id, true));
+  layer.on('mouseout',  () => applyStyle(id, false));
+  layer.on('click', e => { L.DomEvent.stopPropagation(e); selectArea(id); });
+  layer.bindTooltip(buildTooltip(a), { className:'area-tooltip', sticky:true, direction:'top' });
+  layer.addTo(map);
+  layers[id] = layer;
+  applyStyle(id, false);
+}
+
+function buildTooltip(a){
+  const items = (a.factions || []).map(f => ({ g: gangs[f.gangId], pct: f.percentage })).filter(x => x.g);
+  let fPart;
+  if(items.length === 0){
+    fPart = '<div class="tt-factions" style="color:#8a93a0">unclaimed</div>';
+  } else {
+    fPart = '<div class="tt-factions">' + items.map(x =>
+      `<span class="f-dot" style="background:${x.g.color}"></span>${escapeHtml(x.g.name || '?')} <span style="color:#8a93a0">${Math.round(x.pct)}%</span>`
+    ).join(' · ') + '</div>';
+  }
+  let dPart = '';
+  if(a.households != null || a.medianIncome != null){
+    const hh = a.households != null ? Number(a.households).toLocaleString('en-US') + ' HH' : '—';
+    const mon = a.medianIncome != null ? '$' + Math.round(a.medianIncome/12).toLocaleString('en-US') + '/mo' : '—';
+    const tier = wealthTier(a);
+    dPart = `<div class="tt-demo">${tier ? tier + ' · ' : ''}${hh} · ${mon}</div>`;
+  }
+  return `<div class="tt-name">${escapeHtml(a.name || 'Unnamed')}</div>${fPart}${dPart}<div class="tt-hint">click to edit</div>`;
+}
+
+function renderAllAreas(){
+  Object.keys(layers).forEach(id => map.removeLayer(layers[id]));
+  layers = {};
+  Object.keys(areas).forEach(renderArea);
+}
+
+// === RENDER (SIDEBAR LIST with ranking) ===
+// Wealth tiers: relative to loaded data (percentile-based thirds)
+const tierCutoffs = { low: 3750, high: 7000 };
+function wealthTier(a){
+  const incMo = (Number(a.medianIncome) || 0) / 12;
+  if(!incMo) return '';
+  if(incMo < tierCutoffs.low) return '🔴 Poor';
+  if(incMo <= tierCutoffs.high) return '🟡 Middle';
+  return '🟢 Rich';
+}
+function wealthTierShort(a){
+  const incMo = (Number(a.medianIncome) || 0) / 12;
+  if(!incMo) return '';
+  if(incMo < tierCutoffs.low) return 'Poor';
+  if(incMo <= tierCutoffs.high) return 'Middle';
+  return 'Rich';
+}
+function tierLegendText(){
+  return '🔴 <$3,750/mo · 🟡 $3,750–$7,000/mo · 🟢 >$7,000/mo';
+}
+function scoreForMode(a, mode){
+  const hh = Number(a.households) || 0;
+  const inc = Number(a.medianIncome) || 0;
+  if(mode === 'hh')   return hh;
+  if(mode === 'inc')  return inc / 12;
+  if(mode === 'econ') return hh * (inc/12);
+  return 0;
+}
+function scoreOf(a){ return scoreForMode(a, rankMode); }
+function labelForMode(a, mode){
+  const hh = Number(a.households) || 0;
+  const incMo = (Number(a.medianIncome) || 0) / 12;
+  if(mode === 'hh')   return hh ? hh.toLocaleString('en-US') + ' HH' : '—';
+  if(mode === 'inc')  return incMo ? '$' + Math.round(incMo).toLocaleString('en-US') + '/mo' : '—';
+  if(mode === 'econ') return (hh && incMo) ? fmtBig(hh * incMo) + '/mo' : '—';
+  return '';
+}
+function labelOf(a){ return labelForMode(a, rankMode); }
+function rankOfArea(areaId, mode){
+  const ids = Object.keys(areas);
+  const scores = ids.map(id => ({ id, score: scoreForMode(areas[id], mode) }));
+  scores.sort((a,b) => b.score - a.score);
+  const idx = scores.findIndex(s => s.id === areaId);
+  return { rank: idx + 1, total: ids.length };
+}
+function fmtBig(n){
+  if(n >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B';
+  if(n >= 1e6) return '$' + (n/1e6).toFixed(2) + 'M';
+  if(n >= 1e3) return '$' + (n/1e3).toFixed(0) + 'K';
+  return '$' + Math.round(n);
+}
+
+function renderAreaList(){
+  const ids = Object.keys(areas);
+  const c = $('content');
+  if(ids.length === 0){
+    c.innerHTML = `<div class="empty">Nothing loaded yet.<br><br>Reload the page to fetch census tracts.</div>`;
+    return;
+  }
+  let sortedIds;
+  let maxScore = 0;
+  if(rankMode === 'none'){
+    sortedIds = ids.slice().sort((a,b) => {
+      const ac = (areas[a].factions||[]).length > 0 ? 0 : 1;
+      const bc = (areas[b].factions||[]).length > 0 ? 0 : 1;
+      if(ac !== bc) return ac - bc;
+      return (areas[a].name || '').localeCompare(areas[b].name || '');
+    });
+  } else {
+    sortedIds = ids.slice().sort((a,b) => scoreOf(areas[b]) - scoreOf(areas[a]));
+    maxScore = scoreOf(areas[sortedIds[0]]) || 1;
+  }
+
+  const items = sortedIds.map((id, idx) => {
+    const a = areas[id];
+    const gangItems = (a.factions || []).map(f => ({ g: gangs[f.gangId], pct: f.percentage })).filter(x => x.g);
+    const assigned = gangItems.length > 0;
+    const borderColor = assigned ? gangItems[0].g.color : '#3a4350';
+    const metaHtml = gangItems.length === 0
+      ? 'unclaimed'
+      : gangItems.map(x =>
+          `<span class="gang-chip"><span class="gang-dot" style="background:${x.g.color}"></span><span class="gang-name">${escapeHtml(x.g.name || '?')}</span><span class="gang-pct">${Math.round(x.pct)}%</span></span>`
+        ).join(' ');
+    let rankBlock = '';
+    let barBlock = '';
+    if(rankMode !== 'none'){
+      const s = scoreOf(a);
+      const pct = maxScore > 0 ? Math.min(100, s/maxScore*100) : 0;
+      rankBlock = `<div class="area-rank">#${idx+1}</div>`;
+      barBlock = `
+        <div class="area-value"><span class="v">${labelOf(a)}</span></div>
+        <div class="area-bar"><div class="area-bar-fill" style="width:${pct}%"></div></div>`;
+    } else {
+      rankBlock = `<div class="area-rank unranked"></div>`;
+    }
+    const tierBadge = wealthTierShort(a);
+    return `<div class="area-item ${id===selectedId?'selected':''} ${assigned?'':'unassigned'}" data-id="${id}" style="border-left-color:${borderColor}">
+      ${rankBlock}
+      <div class="area-main">
+        <div class="area-name">${escapeHtml(a.name||'Unnamed')}${tierBadge ? ` <span style="font-size:9px;font-family:'JetBrains Mono',monospace;letter-spacing:1px;color:${tierBadge==='Poor'?'var(--danger)':tierBadge==='Rich'?'#6b8e5a':'var(--text-dim)'};text-transform:uppercase">${tierBadge}</span>` : ''}</div>
+        <div class="area-meta">${metaHtml}</div>
+        ${barBlock}
+      </div>
+    </div>`;
+  }).join('');
+
+  const label = rankMode === 'none' ? 'Territories'
+              : rankMode === 'hh' ? 'Territories · ranked by households'
+              : rankMode === 'inc' ? 'Territories · ranked by median income'
+              : 'Territories · ranked by money flow (HH × income)';
+  const tierLeg = tierLegendText();
+  const tierLine = tierLeg ? `<div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--text-dim);margin:-4px 0 8px;letter-spacing:.5px">${tierLeg}</div>` : '';
+  c.innerHTML = `<div class="section-label">${label} <span class="count">${ids.length}</span></div>${tierLine}<div class="area-list">${items}</div>`;
+  c.querySelectorAll('.area-item').forEach(el => {
+    el.addEventListener('click', () => selectArea(el.dataset.id));
+  });
+}
+
+document.querySelectorAll('.rank-toggle button').forEach(btn => {
+  btn.onclick = () => {
+    rankMode = btn.dataset.rank;
+    document.querySelectorAll('.rank-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderAreaList();
+  };
+});
+
+function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// === EDITOR ===
+function selectArea(id){
+  const prev = selectedId;
+  selectedId = id;
+  if(prev && prev !== id && layers[prev]) applyStyle(prev, false);
+  const a = areas[id]; if(!a) return;
+  $('editor').style.display = 'block';
+  $('ed-title').textContent = a.name || 'Unnamed Area';
+  $('ed-name').value = a.name || '';
+  $('ed-notes').value = a.notes || '';
+  renderFactionRows(a.factions || []);
+  renderDemographics(a);
+  renderRankings(id);
+  renderAreaList();
+  applyStyle(id, false);
+  if(layers[id]){
+    const b = layers[id].getBounds();
+    if(b.isValid()) map.fitBounds(b, { padding:[60,60], maxZoom:15, animate:true });
+  }
+}
+
+function renderDemographics(a){
+  const hh = a.households;
+  const inc = a.medianIncome;
+  const hhStr = (hh != null) ? Number(hh).toLocaleString('en-US') : '<span class="missing">not available</span>';
+  const incStr = (inc != null)
+    ? '$' + Math.round(Number(inc)/12).toLocaleString('en-US') + '/mo'
+    : '<span class="missing">not available</span>';
+  const tier = wealthTier(a);
+  const moneyFlow = (hh != null && inc != null) ? fmtBig(Number(hh) * Number(inc)/12) + '/mo' : '<span class="missing">—</span>';
+  const tierLeg = tierLegendText();
+  $('ed-demo').innerHTML = `
+    <div class="demo-row"><span class="k">Households</span><span class="v">${hhStr}</span></div>
+    <div class="demo-row"><span class="k">Median HH / month</span><span class="v">${incStr}</span></div>
+    ${tier ? `<div class="demo-row"><span class="k">Wealth tier</span><span class="v">${tier}</span></div>` : ''}
+    <div class="demo-row"><span class="k">Est. money flow</span><span class="v">${moneyFlow}</span></div>
+    ${tierLeg ? `<div style="margin-top:6px;font-size:9.5px;color:var(--text-dim);letter-spacing:.5px">${tierLeg}</div>` : ''}
+  `;
+}
+
+function renderRankings(areaId){
+  const a = areas[areaId]; if(!a){ $('ed-rankings').innerHTML = ''; return; }
+  const modes = [
+    { k:'hh',   label:'By households'    },
+    { k:'inc',  label:'By monthly income' },
+    { k:'econ', label:'By money flow'     }
+  ];
+  const rows = modes.map(m => {
+    const { rank, total } = rankOfArea(areaId, m.k);
+    const score = scoreForMode(a, m.k);
+    if(!score){
+      return `<div class="rank-row"><span class="k">${m.label}</span><span class="v"><span class="ctx">no data</span></span></div>`;
+    }
+    return `<div class="rank-row"><span class="k">${m.label}</span><span class="v"><span class="num">#${rank}</span>${labelForMode(a, m.k)}<span class="ctx">of ${total}</span></span></div>`;
+  }).join('');
+  $('ed-rankings').innerHTML = rows;
+}
+
+function renderFactionRows(factions){
+  const wrap = $('ed-factions');
+  wrap.innerHTML = '';
+  factions.forEach((f, idx) => wrap.appendChild(buildFactionRow(f, idx)));
+  updateCoverageHint();
+  updateAddFactionBtn();
+}
+function buildFactionRow(faction, idx){
+  const g = gangs[faction.gangId];
+  const row = document.createElement('div');
+  row.className = 'faction-row';
+  row.dataset.idx = String(idx);
+  row.innerHTML = `
+    <button type="button" class="gang-ref-btn">
+      ${g
+        ? `<span class="gang-ref-color" style="background:${g.color}"></span><span class="gang-ref-name">${escapeHtml(g.name || '?')}</span>`
+        : `<span class="gang-ref-color" style="background:#3a4350"></span><span class="gang-ref-placeholder">Pick a gang…</span>`
+      }
+    </button>
+    <div class="pct-wrap"><input type="number" class="faction-pct" min="0" max="100" step="5" value="${Math.round(Number(faction.percentage)||0)}"><span class="pct-sign">%</span></div>
+    <button class="faction-remove-btn" title="Remove">×</button>
+  `;
+  row.dataset.gangid = faction.gangId || '';
+  row.querySelector('.gang-ref-btn').addEventListener('click', e => {
+    e.stopPropagation();
+    openGangPicker(e.currentTarget, (newGangId) => {
+      const newGang = gangs[newGangId]; if(!newGang) return;
+      row.dataset.gangid = newGangId;
+      const btn = row.querySelector('.gang-ref-btn');
+      btn.innerHTML = `<span class="gang-ref-color" style="background:${newGang.color}"></span><span class="gang-ref-name">${escapeHtml(newGang.name || '?')}</span>`;
+    });
+  });
+  row.querySelector('.faction-remove-btn').addEventListener('click', e => {
+    e.stopPropagation();
+    row.remove();
+    updateCoverageHint();
+    updateAddFactionBtn();
+  });
+  row.querySelector('.faction-pct').addEventListener('input', updateCoverageHint);
+  return row;
+}
+
+function updateCoverageHint(){
+  const rows = Array.from($('ed-factions').querySelectorAll('.faction-row'));
+  const sum = rows.reduce((s, r) => s + (Number(r.querySelector('.faction-pct').value) || 0), 0);
+  const cls = sum > 100 ? 'over' : '';
+  $('ed-coverage').innerHTML = rows.length === 0
+    ? ''
+    : `<span>Total claimed</span><span class="sum ${cls}">${sum}%${sum > 100 ? ' (will be normalized)' : sum < 100 ? ' · rest is unclaimed' : ''}</span>`;
+}
+
+function updateAddFactionBtn(){
+  const noGangs = Object.keys(gangs).length === 0;
+  const btn = $('ed-add-faction');
+  btn.disabled = noGangs;
+  btn.textContent = noGangs ? '+ Create gangs in the Gangs panel first' : '+ Assign gang to this territory';
+}
+
+$('ed-add-faction').onclick = () => {
+  const wrap = $('ed-factions');
+  if(Object.keys(gangs).length === 0){ openGangsPanel(); return; }
+  const used = Array.from(wrap.querySelectorAll('.faction-row')).map(r => r.dataset.gangid);
+  // find a gang not already in this area; if all used, use first
+  const firstUnused = Object.values(gangs).find(g => !used.includes(g.id)) || Object.values(gangs)[0];
+  const rows = Array.from(wrap.querySelectorAll('.faction-row'));
+  const used_pct = rows.reduce((s, r) => s + (Number(r.querySelector('.faction-pct').value) || 0), 0);
+  const remaining = Math.max(0, 100 - used_pct);
+  wrap.appendChild(buildFactionRow({ gangId: firstUnused.id, percentage: remaining || 50 }, rows.length));
+  updateCoverageHint();
+};
+
+// === GANG PICKER POPOVER ===
+const gangPicker = $('gangPicker');
+let gangPickerCallback = null;
+function openGangPicker(anchor, cb){
+  gangPickerCallback = cb;
+  const list = Object.values(gangs);
+  if(list.length === 0){
+    gangPicker.innerHTML = `<div class="gang-picker-empty">No gangs yet.<br>Open the Gangs panel (top-left).</div>`;
+  } else {
+    gangPicker.innerHTML = list.map(g =>
+      `<div class="gang-picker-item" data-id="${g.id}"><span class="swatch" style="background:${g.color}"></span><span class="name">${escapeHtml(g.name || '?')}</span></div>`
+    ).join('');
+    gangPicker.querySelectorAll('.gang-picker-item').forEach(el => {
+      el.addEventListener('click', e => {
+        e.stopPropagation();
+        const id = el.dataset.id;
+        if(gangPickerCallback) gangPickerCallback(id);
+        closeGangPicker();
+      });
+    });
+  }
+  const r = anchor.getBoundingClientRect();
+  gangPicker.style.left = r.left + 'px';
+  gangPicker.style.top = (r.bottom + 4) + 'px';
+  gangPicker.classList.add('show');
+}
+function closeGangPicker(){
+  gangPicker.classList.remove('show');
+  gangPickerCallback = null;
+}
+document.addEventListener('click', e => {
+  if(gangPicker.classList.contains('show') && !gangPicker.contains(e.target) && !e.target.closest('.gang-ref-btn')){
+    closeGangPicker();
+  }
+});
+window.addEventListener('resize', closeGangPicker);
+
+// === SAVE / DELETE / CLOSE ===
+$('ed-save').onclick = async () => {
+  if(!selectedId) return;
+  const a = areas[selectedId];
+  a.name = $('ed-name').value.trim() || 'Unnamed';
+  a.notes = $('ed-notes').value.trim();
+  a.factions = Array.from($('ed-factions').querySelectorAll('.faction-row')).map(row => ({
+    gangId: row.dataset.gangid,
+    percentage: Math.max(0, Math.min(100, Number(row.querySelector('.faction-pct').value) || 0))
+  })).filter(f => f.gangId && gangs[f.gangId] && f.percentage > 0);
+  await saveState();
+  $('ed-title').textContent = a.name;
+  const layer = layers[selectedId];
+  if(layer){
+    layer.unbindTooltip();
+    layer.bindTooltip(buildTooltip(a), { className:'area-tooltip', sticky:true, direction:'top' });
+    applyStyle(selectedId, false);
+  }
+  renderAreaList();
+  renderGangList(); // counts may have changed
+  setStatus('Saved.');
+};
+
+$('ed-delete').onclick = async () => {
+  if(!selectedId) return;
+  if(!confirm('Delete this area? This cannot be undone.')) return;
+  if(layers[selectedId]){ map.removeLayer(layers[selectedId]); delete layers[selectedId]; }
+  delete areas[selectedId];
+  selectedId = null;
+  $('editor').style.display = 'none';
+  await saveState();
+  renderAreaList();
+  renderGangList();
+  setStatus('Area deleted.');
+};
+
+$('ed-close').onclick = () => {
+  const prev = selectedId;
+  selectedId = null;
+  $('editor').style.display = 'none';
+  if(prev && layers[prev]) applyStyle(prev, false);
+  renderAreaList();
+};
+
+// === EXPORT / CLEAR ===
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify({ gangs, areas }, null, 2)], { type:'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'quad-cities-rp-map.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  setStatus('Exported as JSON.');
+};
+$('clearBtn').onclick = async () => {
+  if(!confirm('Delete ALL areas AND gangs? This cannot be undone.')) return;
+  areas = {}; gangs = {};
+  await saveState();
+  selectedId = null;
+  $('editor').style.display = 'none';
+  renderAllAreas();
+  renderAreaList();
+  renderGangList();
+  setStatus('Everything cleared.');
+};
+
+// === GANGS PANEL ===
+function openGangsPanel(){ $('gangsPanel').classList.add('open'); }
+function closeGangsPanel(){ $('gangsPanel').classList.remove('open'); }
+$('gangsToggle').onclick = () => $('gangsPanel').classList.toggle('open');
+$('gangsCloseBtn').onclick = closeGangsPanel;
+
+// View options: fill angle toggle
+document.querySelectorAll('#angleToggle button').forEach(btn => {
+  if(Number(btn.dataset.angle) === fillAngle) btn.classList.add('active');
+  btn.onclick = async () => {
+    fillAngle = Number(btn.dataset.angle);
+    document.querySelectorAll('#angleToggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    // patterns are keyed by angle, so old ones stay but new ones use the new angle
+    Object.keys(areas).forEach(aid => applyStyle(aid, false));
+    await saveState();
+  };
+});
+// Show unclaimed toggle
+$('showUnclaimedCheck').checked = showUnclaimed;
+$('showUnclaimedCheck').addEventListener('change', async (e) => {
+  showUnclaimed = e.target.checked;
+  Object.keys(areas).forEach(aid => applyStyle(aid, false));
+  await saveState();
+});
+
+function countAreasForGang(gangId){
+  let n = 0;
+  for(const a of Object.values(areas)){
+    if((a.factions||[]).some(f => f.gangId === gangId)) n++;
+  }
+  return n;
+}
+function householdsForGang(gangId){
+  let hh = 0;
+  for(const a of Object.values(areas)){
+    if(!a.households) continue;
+    const f = (a.factions||[]).find(x => x.gangId === gangId);
+    if(f) hh += Math.round(Number(a.households) * (Number(f.percentage)||0) / 100);
+  }
+  return hh;
+}
+function moneyFlowForGang(gangId){
+  let flow = 0;
+  for(const a of Object.values(areas)){
+    if(!a.households || !a.medianIncome) continue;
+    const f = (a.factions||[]).find(x => x.gangId === gangId);
+    if(f){
+      const pct = (Number(f.percentage)||0) / 100;
+      flow += Number(a.households) * (Number(a.medianIncome)/12) * pct;
+    }
+  }
+  return flow;
+}
+
+function renderGangList(){
+  const list = Object.values(gangs);
+  $('gangsToggleCount').textContent = `(${list.length})`;
+  const wrap = $('gangsList');
+  if(list.length === 0){
+    wrap.innerHTML = `<div class="empty" style="padding:30px 10px">No gangs yet.<br><br>Hit <b>+ NEW GANG</b> above to create one.</div>`;
+    return;
+  }
+  wrap.innerHTML = list.map(g => {
+    const n = countAreasForGang(g.id);
+    const hh = householdsForGang(g.id);
+    const flow = moneyFlowForGang(g.id);
+    const visible = gangVisible[g.id] !== false;
+    return `<div class="gang-card ${visible?'':'hidden-gang'}" data-id="${g.id}" style="border-left-color:${g.color}">
+      <div class="gang-card-head">
+        <input type="checkbox" class="gang-visibility" data-vis="${g.id}" ${visible?'checked':''} title="Show on map">
+        <label class="gang-card-color" style="background:${g.color}">
+          <input type="color" value="${g.color}" data-field="color" data-id="${g.id}">
+        </label>
+        <input type="text" class="gang-card-name" value="${escapeHtml(g.name)}" data-field="name" data-id="${g.id}" placeholder="Gang name">
+        <button class="gang-card-delete" data-del="${g.id}" title="Delete gang">×</button>
+      </div>
+      <div class="gang-card-hex">
+        <input type="text" value="${g.color}" data-field="hex" data-id="${g.id}" maxlength="7">
+        <span style="font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px">hex</span>
+      </div>
+      <div class="gang-card-meta">
+        <span>${n} <span class="count">territor${n===1?'y':'ies'}</span></span>
+        ${hh ? `<span><span class="count">${hh.toLocaleString('en-US')}</span> HH</span>` : ''}
+        ${flow ? `<span><span class="count">${fmtBig(flow)}</span>/mo</span>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+
+  // wire up inputs
+  wrap.querySelectorAll('input[data-field]').forEach(inp => {
+    inp.addEventListener('input', onGangFieldInput);
+    inp.addEventListener('change', onGangFieldChange);
+  });
+  wrap.querySelectorAll('[data-del]').forEach(btn => {
+    btn.addEventListener('click', () => deleteGang(btn.dataset.del));
+  });
+  wrap.querySelectorAll('[data-vis]').forEach(chk => {
+    chk.addEventListener('change', async (e) => {
+      const id = e.target.dataset.vis;
+      gangVisible[id] = e.target.checked;
+      e.target.closest('.gang-card').classList.toggle('hidden-gang', !e.target.checked);
+      Object.keys(areas).forEach(aid => applyStyle(aid, false));
+      await saveState();
+    });
+  });
+  // highlight territories on hover
+  wrap.querySelectorAll('.gang-card').forEach(card => {
+    card.addEventListener('mouseenter', () => highlightGangOnMap(card.dataset.id, true));
+    card.addEventListener('mouseleave', () => highlightGangOnMap(card.dataset.id, false));
+  });
+}
+
+function isValidHex(s){ return /^#[0-9A-Fa-f]{6}$/.test(s); }
+
+async function onGangFieldInput(e){
+  const id = e.target.dataset.id, field = e.target.dataset.field;
+  const g = gangs[id]; if(!g) return;
+  if(field === 'name'){
+    g.name = e.target.value;
+  } else if(field === 'color'){
+    g.color = e.target.value;
+    syncHexInput(id, g.color);
+    updateGangCardBorder(id, g.color);
+    // update the swatch background directly (the color input is inside it with opacity:0)
+    const swatch = e.target.closest('.gang-card-color');
+    if(swatch) swatch.style.background = g.color;
+    repaintAllForGang(id);
+  } else if(field === 'hex'){
+    let v = e.target.value.trim();
+    if(v && !v.startsWith('#')) v = '#' + v;
+    if(isValidHex(v)){
+      g.color = v;
+      syncColorInput(id, v);
+      updateGangCardBorder(id, v);
+      repaintAllForGang(id);
+      e.target.closest('.gang-card').classList.remove('invalid');
+    } else {
+      e.target.closest('.gang-card').classList.add('invalid');
+    }
+  }
+}
+async function onGangFieldChange(e){
+  await saveState();
+  renderAreaList();
+  // rebuild tooltips for areas touched
+  for(const [aid, a] of Object.entries(areas)){
+    if((a.factions||[]).some(f => f.gangId === e.target.dataset.id)){
+      const layer = layers[aid];
+      if(layer){
+        layer.unbindTooltip();
+        layer.bindTooltip(buildTooltip(a), { className:'area-tooltip', sticky:true, direction:'top' });
+      }
+    }
+  }
+  // update count chips
+  const n = countAreasForGang(e.target.dataset.id);
+  const hh = householdsForGang(e.target.dataset.id);
+  const flow = moneyFlowForGang(e.target.dataset.id);
+  const card = document.querySelector(`.gang-card[data-id="${e.target.dataset.id}"]`);
+  if(card){
+    const meta = card.querySelector('.gang-card-meta');
+    if(meta){
+      meta.innerHTML = `<span>${n} <span class="count">territor${n===1?'y':'ies'}</span></span>${hh ? `<span><span class="count">${hh.toLocaleString('en-US')}</span> HH</span>` : ''}${flow ? `<span><span class="count">${fmtBig(flow)}</span>/mo</span>` : ''}`;
+    }
+  }
+}
+function syncHexInput(id, color){
+  const card = document.querySelector(`.gang-card[data-id="${id}"]`);
+  if(!card) return;
+  const hex = card.querySelector('input[data-field="hex"]');
+  if(hex && document.activeElement !== hex) hex.value = color;
+}
+function syncColorInput(id, color){
+  const card = document.querySelector(`.gang-card[data-id="${id}"]`);
+  if(!card) return;
+  const ci = card.querySelector('input[data-field="color"]');
+  if(ci && document.activeElement !== ci) ci.value = color;
+  const swatch = card.querySelector('.gang-card-color');
+  if(swatch) swatch.style.background = color;
+}
+function updateGangCardBorder(id, color){
+  const card = document.querySelector(`.gang-card[data-id="${id}"]`);
+  if(card) card.style.borderLeftColor = color;
+}
+function repaintAllForGang(gangId){
+  // re-apply style for any area using this gang (forces new pattern with new color)
+  for(const [aid, a] of Object.entries(areas)){
+    if((a.factions||[]).some(f => f.gangId === gangId)){
+      applyStyle(aid, false);
+    }
+  }
+  // also refresh the faction rows in the dossier if the selected area uses this gang
+  if(selectedId && areas[selectedId] && (areas[selectedId].factions||[]).some(f => f.gangId === gangId)){
+    const g = gangs[gangId];
+    if(g){
+      document.querySelectorAll(`#ed-factions .faction-row[data-gangid="${gangId}"]`).forEach(row => {
+        const btn = row.querySelector('.gang-ref-btn');
+        if(btn){
+          btn.innerHTML = `<span class="gang-ref-color" style="background:${g.color}"></span><span class="gang-ref-name">${escapeHtml(g.name || '?')}</span>`;
+        }
+      });
+    }
+  }
+  // and the area list chips
+  renderAreaList();
+}
+
+$('newGangBtn').onclick = async () => {
+  const list = Object.values(gangs);
+  const usedColors = list.map(g => g.color);
+  const color = DEFAULT_COLORS.find(c => !usedColors.includes(c)) || DEFAULT_COLORS[list.length % DEFAULT_COLORS.length];
+  const id = 'g' + Date.now();
+  gangs[id] = { id, name: '', color };
+  await saveState();
+  renderGangList();
+  // focus the name field
+  setTimeout(() => {
+    const inp = document.querySelector(`.gang-card[data-id="${id}"] .gang-card-name`);
+    if(inp) inp.focus();
+  }, 30);
+};
+
+async function deleteGang(id){
+  if(!gangs[id]) return;
+  const n = countAreasForGang(id);
+  const msg = n > 0 ? `Delete this gang and remove it from ${n} territor${n===1?'y':'ies'}?` : 'Delete this gang?';
+  if(!confirm(msg)) return;
+  delete gangs[id];
+  for(const a of Object.values(areas)){
+    a.factions = (a.factions||[]).filter(f => f.gangId !== id);
+  }
+  await saveState();
+  renderGangList();
+  renderAreaList();
+  renderAllAreas();
+  if(selectedId && areas[selectedId]) renderFactionRows(areas[selectedId].factions || []);
+  setStatus('Gang deleted.');
+}
+
+function highlightGangOnMap(gangId, on){
+  for(const [aid, a] of Object.entries(areas)){
+    const has = (a.factions||[]).some(f => f.gangId === gangId);
+    const layer = layers[aid];
+    if(!layer) continue;
+    layer.eachLayer(l => {
+      if(!l._path) return;
+      if(on && has){
+        l._path.style.filter = 'brightness(1.6)';
+      } else if(on && !has){
+        l._path.style.filter = 'opacity(0.35) grayscale(1)';
+      } else {
+        l._path.style.filter = '';
+      }
+    });
+  }
+}
+
+// === CENSUS FETCH (unchanged logic from v5, re-implemented here) ===
+function polygonBbox(geom){
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+  for(const poly of polys) for(const ring of poly) for(const [x,y] of ring){
+    if(x<minX)minX=x; if(y<minY)minY=y; if(x>maxX)maxX=x; if(y>maxY)maxY=y;
+  }
+  return { west:minX, south:minY, east:maxX, north:maxY };
+}
+function bboxOverlap(a,b){ return !(a.east<b.west || a.west>b.east || a.north<b.south || a.south>b.north); }
+
+async function fetchCensusTracts(){
+  const where = "(STATE='19' AND COUNTY='163') OR (STATE='17' AND COUNTY='161')";
+  const url = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/0/query'
+    + '?where=' + encodeURIComponent(where)
+    + '&outFields=NAME,GEOID,BASENAME,TRACT,STATE,COUNTY'
+    + '&returnGeometry=true&f=geojson&outSR=4326';
+  const resp = await fetch(url);
+  if(!resp.ok) throw new Error('TIGERweb HTTP ' + resp.status);
+  const data = await resp.json();
+  return (data.features || []).filter(f => f.geometry && bboxOverlap(polygonBbox(f.geometry), QC_BBOX));
+}
+async function fetchACS(state, county){
+  const url = 'https://api.census.gov/data/2022/acs/acs5'
+    + '?get=B11001_001E,B19013_001E'
+    + '&for=tract:*'
+    + '&in=' + encodeURIComponent(`state:${state} county:${county}`);
+  const resp = await fetch(url);
+  if(!resp.ok) throw new Error('Census API HTTP ' + resp.status);
+  const rows = await resp.json();
+  const out = {};
+  for(let i=1;i<rows.length;i++){
+    const [hh, inc, st, co, tr] = rows[i];
+    const geoid = st + co + tr;
+    const hhN = Number(hh); const incN = Number(inc);
+    out[geoid] = {
+      households: (Number.isFinite(hhN) && hhN >= 0) ? hhN : null,
+      medianIncome: (Number.isFinite(incN) && incN >= 0) ? incN : null
+    };
+  }
+  return out;
+}
+
+async function seedFromCensus(){
+  $('loading').classList.add('show');
+  $('loadingText').textContent = 'Fetching census tracts + 2022 demographics...';
+  try {
+    const [tracts, acsScott, acsRI] = await Promise.all([
+      fetchCensusTracts(),
+      fetchACS('19','163').catch(e => { console.warn('ACS Scott failed', e); return {}; }),
+      fetchACS('17','161').catch(e => { console.warn('ACS RI failed', e); return {}; })
+    ]);
+    const demoByGeoid = Object.assign({}, acsScott, acsRI);
+    let added = 0, withDemo = 0;
+    for(const f of tracts){
+      const props = f.properties || {};
+      const geoid = props.GEOID || String(added);
+      const id = 'tract-' + geoid;
+      if(areas[id]) continue;
+      const basename = props.BASENAME || props.TRACT || '?';
+      const county = props.STATE === '19' ? 'Scott IA' : (props.STATE === '17' ? 'Rock Is. IL' : '');
+      const demo = demoByGeoid[geoid] || {};
+      areas[id] = {
+        name: 'Tract ' + basename + (county ? ' (' + county + ')' : ''),
+        factions: [],
+        notes: '',
+        geometry: f.geometry,
+        households: demo.households ?? null,
+        medianIncome: demo.medianIncome ?? null
+      };
+      added++;
+      if(demo.households != null) withDemo++;
+    }
+    await saveState();
+    renderAllAreas();
+    renderAreaList();
+    setStatus(`${added} tracts loaded, ${withDemo} with 2022 demographics.`);
+  } catch(e) {
+    console.warn('Census fetch failed, using fallback grid:', e);
+    let added = 0;
+    for(const g of FALLBACK_GRID){
+      if(areas[g.id]) continue;
+      areas[g.id] = { name:g.name, factions:[], notes:'', geometry:{type:'Polygon',coordinates:[g.coords]}, households:null, medianIncome:null };
+      added++;
+    }
+    await saveState();
+    renderAllAreas();
+    renderAreaList();
+    setStatus(`Census fetch failed (${e.message}) — loaded ${added}-tile fallback grid.`);
+  } finally {
+    $('loading').classList.remove('show');
+  }
+}
+
+async function fillMissingDemographics(){
+  const tractIds = Object.keys(areas).filter(id => id.startsWith('tract-'));
+  const missing = tractIds.filter(id => areas[id].households == null && areas[id].medianIncome == null);
+  if(missing.length === 0) return;
+  $('loading').classList.add('show');
+  $('loadingText').textContent = `Fetching 2022 demographics for ${missing.length} tracts...`;
+  try {
+    const [acsScott, acsRI] = await Promise.all([ fetchACS('19','163').catch(() => ({})), fetchACS('17','161').catch(() => ({})) ]);
+    const demoByGeoid = Object.assign({}, acsScott, acsRI);
+    let updated = 0;
+    for(const id of missing){
+      const geoid = id.replace('tract-','');
+      const demo = demoByGeoid[geoid];
+      if(demo){
+        areas[id].households = demo.households;
+        areas[id].medianIncome = demo.medianIncome;
+        updated++;
+      }
+    }
+    if(updated > 0){
+      await saveState();
+      renderAllAreas();
+      renderAreaList();
+      setStatus(`Filled in demographics for ${updated} tracts.`);
+    }
+  } finally {
+    $('loading').classList.remove('show');
+  }
+}
+
+// === INIT ===
+(async () => {
+  const loadResult = await loadState();
+  renderAllAreas();
+  renderAreaList();
+  renderGangList();
+  // sync view options UI from loaded state
+  $('showUnclaimedCheck').checked = showUnclaimed;
+  document.querySelectorAll('#angleToggle button').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.angle) === fillAngle);
+  });
+  if(loadResult === 'fresh'){
+    await seedFromCensus();
+    renderGangList();
+  } else {
+    setStatus(`${Object.keys(areas).length} areas · ${Object.keys(gangs).length} gangs loaded.`);
+  }
+})();
+</script>
+</body>
+</html>
